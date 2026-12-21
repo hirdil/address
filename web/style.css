@@ -1,0 +1,67 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f4f7f7;color:#18323a;font:15px/1.5 system-ui,sans-serif}
+.wrap{width:min(1100px,92%);margin:auto}
+header{background:#123d40;color:white}
+header div,.logo,button,.row,.tools,footer,aside,.art,h1{display:flex;align-items:center;gap:12px}
+header div{height:74px;font-size:23px;font-weight:700;letter-spacing:-.7px}
+.logo{background:#aff2ce;color:#104b45;border-radius:12px;padding:8px}
+.row{justify-content:space-between}
+.heading{margin:48px 0 24px}
+h1,h2{margin:0;letter-spacing:-.7px}
+h1{font-size:34px}
+small,b{font-size:13px;border-radius:22px;padding:4px 12px;background:#edf1ff;color:#455897;width:fit-content;letter-spacing:0}
+small,.permanent{background:#dcf6ec;color:#106650}
+button,input,select{font:inherit;color:inherit;background:white;border-radius:9px;padding:11px 14px;border:1px solid #d5dfe0}
+button{cursor:pointer;justify-content:center;gap:7px;border:0;font-weight:600;background:transparent;padding:9px}
+button:hover{background:#e8f4f1}
+button:disabled{opacity:.35;cursor:default}
+button svg,.search svg{width:18px;height:18px}
+.primary,.danger,.outline{padding:12px 19px;background:#007765;color:white}
+.primary:hover{background:#005e50}
+.danger,.danger:hover{background:#b73337}
+.outline{color:#006d5c;background:white;border:1px solid #a6d2c8}
+section,dialog{background:white;border:1px solid #dce5e6;border-radius:16px;box-shadow:0 4px 12px #16344206;overflow:hidden}
+.tools{padding:22px}
+.search{position:relative;flex:1}
+.search svg{position:absolute;top:14px;left:15px;color:#62787f}
+input{width:100%;min-width:0}
+.search input{padding-left:44px}
+select{min-width:170px}
+.entry{display:grid;grid-template-columns:26fr 42fr 18fr 100px;align-items:center;gap:14px;padding:16px 25px;border-block-start:1px solid #e8eded;overflow-wrap:anywhere}
+.labels{background:#f8fafa;color:#536871;font-weight:600;font-size:13px;padding-block:13px;border-bottom:1px solid #e8eded}
+.labels span:last-child{text-align:right}
+aside,footer{justify-content:end;color:#546a71}
+aside button:last-child:hover,[role=alert]{color:#b73337}
+.empty{text-align:center;padding:72px 16px 86px}
+.empty button{margin:auto}
+p{color:#60757e;margin:8px 0 24px;overflow-wrap:anywhere}
+.art{position:relative;justify-content:center;align-items:end;gap:0;color:#238171;margin:0 auto 24px;width:185px;border-bottom:2px solid #5bab96;background:radial-gradient(ellipse at bottom,#dff7ec 55%,transparent 56%);height:108px}
+.art svg{stroke-width:1.2}
+.art svg:last-child{position:absolute;top:7px;left:56px;fill:#ffd98d;color:#865917}
+dialog{padding:26px;width:min(510px,95%);color:inherit;overflow:auto}
+dialog::backdrop{background:#092a3380}
+.grid{display:grid;grid-template-columns:1fr 2fr;gap:16px;margin:20px 0}
+label{font-weight:600;font-size:14px;min-width:0}
+label input,label select{display:block;width:100%;font-weight:400;margin-top:5px}
+label:not(:nth-child(2),:nth-child(3)){grid-column:1/-1}
+footer{padding:16px;border-top:1px solid #e8eded}
+dialog footer{padding:18px 0 0}
+@media(max-width:700px){
+.heading{margin:24px 0 16px}h1{font-size:24px;gap:6px}
+.tools{align-items:stretch;flex-direction:column;padding:14px}
+.entry{grid-template-columns:1fr auto;padding:16px;gap:8px}
+.entry span{grid-row:2;grid-column:1/-1}
+aside{grid-column:2}.labels{display:none}
+.primary{padding:11px}.empty{padding:36px 12px}dialog{padding:18px}
+}
+.login{margin:12vh auto;width:min(410px,94%)}
+.login section,.management section{padding:28px}
+.login .logo{width:fit-content;margin-bottom:16px}
+.login button,.account{width:100%}
+.account{justify-content:space-between;border-bottom:1px solid #eee;overflow-wrap:anywhere}
+label{display:block;margin:14px 0}
+input[type=checkbox]{display:inline;width:auto}
+nav{display:flex;align-items:center;margin-left:auto;letter-spacing:0;font-size:14px;flex-wrap:wrap}
+nav button:hover{background:#236560}
+.management{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+@media(max-width:700px){.management{grid-template-columns:1fr}header div{flex-wrap:wrap;height:auto;padding-block:10px}nav{width:100%}}

@@ -1,0 +1,10 @@
+web/node_modules
+web/dist
+api/target
+.env
+.git
+
+/app.jar
+/cloud.yaml
+/preview.cjs
+.env.*

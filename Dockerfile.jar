@@ -1,0 +1,5 @@
+FROM eclipse-temurin:21-jre-alpine
+COPY --chmod=644 app.jar /app.jar
+USER 10001
+EXPOSE 8080
+ENTRYPOINT ["java","-jar","/app.jar"]
