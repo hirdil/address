@@ -1,78 +1,196 @@
-# Címtár
+# Címtár · Hungarian address registry
 
-Magyar lakcímek egyszerű helyi nyilvántartása. Egy bejegyzés egy névhez tartozó címet tárol. Egy név többször is szerepelhet. A lista induláskor üres.
+Címtár is a small web application for managing Hungarian residential addresses. It pairs a Hungarian-language React interface with a JSON REST API. Each record links a name to one permanent or temporary address. The same name can appear in multiple records.
 
-## Indítás
+Search by name or address, filter by address type, and browse results ten at a time. Administrators can also create accounts, change roles, reset passwords, and disable access.
 
-Nyiss terminált a projekt gyökérkönyvtárában. Docker Desktop vagy Docker Engine és Compose v2 szükséges.
+[Quick start](#quick-start) · [Permissions](#permissions) · [REST API](#rest-api) · [Testing](#testing) · [Project structure](#project-structure)
 
-Az első indítás előtt hozz létre egy **.env** fájlt a compose.yaml mellett. A fájl első sorába írd az ADMIN_PASSWORD= szöveget, utána a saját véletlenszerű jelszavadat (legalább 12 karakter, legfeljebb 72 UTF-8 bájt). Új adatbázishoz állíts be külön DB_PASSWORD értéket is. Bash alatt új telepítéshez egyszeri generálás:
+## Quick start
 
-    (umask 077; set -C; printf 'ADMIN_PASSWORD=%s\nDB_PASSWORD=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" > .env)
+Install Git and Docker Desktop or Docker Engine with Compose v2. Docker builds the React frontend and the Java application from source. The first build needs internet access.
 
-Őrizd meg biztonságosan a fájlt. Az első felhasználó neve admin. Az ADMIN_PASSWORD csak üres fióktábla esetén állítja be a jelszót. Utána a Felhasználók menüben módosíthatod. A bootstrap értéket ekkor cseréld a .env fájlban egy másik véletlen értékre. Korábbi telepítés frissítésénél tartsd meg a projekt mappanevét, az adatbáziskötetet és a korábbi DB_PASSWORD beállítást. Frissítés előtt készíts mentést. A Flyway V2 migráció a meglévő címek mellett létrehozza az új táblákat.
+### 1. Clone the repository
 
-Opcionális gyorsindítás, ha már van saját, a React felületet is tartalmazó app.jar fájlod a projekt gyökerében (x86-64 Linux konténerek). A Git-tároló csak a forrást tartalmazza.
+```bash
+git clone https://github.com/hirdil/address.git
+cd address
+```
 
-    docker compose -f compose.yaml -f quick.yaml up -d --build
+### 2. Create local credentials
 
-Fordítás a forrásból és indítás (kódváltoztatás után ezt használd):
+For a fresh installation, run this in Bash with OpenSSL. It generates two independent passwords and refuses to overwrite an existing `.env` file.
 
-    docker compose up -d --build
+```bash
+(
+  set -eC
+  umask 077
+  admin=$(openssl rand -hex 24)
+  db=$(openssl rand -hex 24)
+  printf 'ADMIN_PASSWORD=%s\nDB_PASSWORD=%s\n' "$admin" "$db" > .env
+)
+```
 
-A két változat ugyanazt az adatbázist használja. Az első indításhoz internet szükséges. A felület a http://localhost:8080 címen érhető el. Az indulás néhány másodpercig tarthat.
+Alternatively, create `.env` beside [compose.yaml](compose.yaml) with one `KEY=value` per line. Keep it private.
 
-    docker compose logs -f app
-    docker compose down
+| Variable | Purpose |
+| --- | --- |
+| `ADMIN_PASSWORD` | Required by Compose. Sets the initial password for `admin` when the accounts table is empty. Use at least 12 characters and at most 72 UTF-8 bytes. |
+| `DB_PASSWORD` | PostgreSQL password. Set a unique value before first startup to avoid the built-in demo default. |
+| `PORT` | Optional host port. Defaults to `8080`. Set `PORT=8090` if 8080 is busy. |
 
-A leállítás megőrzi az adatokat a PostgreSQL kötetén. A down -v törli az adatokat is! Az első indítás előtt a .env fájlban állítható be másik port (PORT=8090) és adatbázisjelszó (DB_PASSWORD). Meglévő kötet jelszava ettől nem módosul.
+### 3. Start the application
+
+```bash
+docker compose up -d --build
+docker compose logs -f app
+```
+
+Once the log shows `Started Application`, press Ctrl+C to leave the log viewer. Open [localhost:8080](http://localhost:8080) and sign in as **admin** with the `ADMIN_PASSWORD` from your local file. If you changed `PORT`, use that port in the URL.
+
+The registry starts empty. Select **Új lakcím** to add an address, **Mentés** to save, or **Felhasználók** to manage accounts.
+
+### Stop and restart
+
+```bash
+docker compose down
+docker compose up -d
+```
+
+PostgreSQL stores records and accounts in a named volume. Keep the same Compose project name and database credentials when upgrading. Run `docker compose up -d --build` after source changes.
+
+> [!WARNING]
+> `docker compose down -v` deletes the database volume. Back up your data before removing volumes or applying migrations.
+
+Changing `.env` does not reset existing passwords. Change account passwords in **Felhasználók**. If you rotate the PostgreSQL password, update the database role and the Compose configuration together.
+
+## Permissions
+
+All signed-in users can read every address. Roles control which changes they can make.
+
+| Action | VIEWER | USER | ADMIN |
+| --- | :---: | :---: | :---: |
+| List, search, and view addresses | ✓ | ✓ | ✓ |
+| Create and edit addresses | | ✓ | ✓ |
+| Delete addresses | | | ✓ |
+| List, create, and update accounts | | | ✓ |
 
 ## REST API
 
-A védett végpontokon küldj Authorization fejléctípust Bearer tokennel. Bash példa jq használatával:
+The API and frontend share the same origin. Send JSON bodies with `Content-Type: application/json`. Protected endpoints require `Authorization: Bearer <token>`.
 
-    read -rs -p 'Admin jelszó: ' PASS
-    TOKEN=$(printf '%s' "$PASS" | jq -Rs '{username:"admin", password:.}' | curl -fsS -H 'X-Client: lakcim' -H 'Content-Type: application/json' --data-binary @- http://localhost:8080/api/auth/login | jq -er .token)
-    unset PASS
-    curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/addresses
+### Try the API
 
-A POST /api/auth/login, /api/auth/refresh és /api/auth/logout hívásokhoz kötelező az X-Client: lakcim fejléc. A frissítéshez és kilépéshez küldd vissza a legutóbbi HttpOnly, SameSite=Strict refresh sütit. Frissítéskor a régi tokenpár érvényét veszti. A válaszban a token a JWT, az expires a munkamenet vége Unix ezredmásodpercben. Hibás vagy lejárt hitelesítés esetén 401, jogosultság hiányában 403 a válasz.
+Run the following examples in the same Bash session with `curl` and `jq` installed. Adjust the port if necessary. The first command prompts for the application administrator password.
 
-A VIEWER olvashat és kereshet. A USER emellett létrehozhat és szerkeszthet. Az ADMIN törölhet és kezelheti a fiókokat. GET /api/users listáz, POST /api/users létrehoz, PUT /api/users/{name} módosít. A mezők username, password, role és enabled (logikai érték). A név 3–40 kisbetű, szám, pont, aláhúzás vagy kötőjel lehet. Szerkesztéskor az üres jelszó megtartja a régit. A mentés visszavonja a fiók munkameneteit. Az admin alapfiók nem tiltható le.
+```bash
+BASE=http://localhost:8080/api
+read -rsp 'Admin password: ' PASSWORD
+echo
+TOKEN=$(
+  printf '%s' "$PASSWORD" |
+    jq -Rs '{username:"admin", password:.}' |
+    curl -fsS "$BASE/auth/login" -H 'X-Client: lakcim' \
+      -H 'Content-Type: application/json' --data-binary @- |
+    jq -er '.token'
+)
+unset PASSWORD
+```
 
-| Metódus | Útvonal | Eredmény |
-|---|---|---|
-| GET | /api/addresses | Teljes lista, legújabb elöl |
-| GET | /api/addresses?q=budapest | Részszöveges keresés |
-| GET | /api/addresses/{id} | Egy bejegyzés |
-| POST | /api/addresses | Létrehozás, 201 és generált id |
-| PUT | /api/addresses/{id} | Teljes csere a POST öt mezőjével, 200 |
-| DELETE | /api/addresses/{id} | Végleges törlés, 204 |
+Create a sample address. A successful request returns `201 Created`, the saved record with its generated `id`, and a `Location` header.
 
-Minden mező kötelező. A zip négy számjegyből álló szöveg, az első számjegy 1–9. A kind értéke Állandó vagy Ideiglenes. Maximális hossz névnél 120, településnél 100, utca és házszám esetén 180 karakter. Hibás adatnál 400, hiányzó rekordnál 404 a válasz. A cím valódiságát a rendszer nem ellenőrzi.
+```bash
+curl -i "$BASE/addresses" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Minta Anna","zip":"1051","city":"Budapest","street":"Példa tér 2.","kind":"Állandó"}'
+```
 
-## Fejlesztés és teszt
+Search for the new record.
 
-Java 21, Spring Boot, Spring Data JPA, Hibernate ORM, Flyway és PostgreSQL 17. A Maven projektleíró az api/pom.xml. A lakcímek, felhasználók és munkamenetek kezelését három JpaRepository végzi. Az egyidejű fióklétrehozás kezeléséhez az AccountRepository natív INSERT ... ON CONFLICT DO NOTHING lekérdezést használ. A Hibernate induláskor ellenőrzi a Flyway által kezelt sémát (ddl-auto=validate). A React felületet a Vite fordítja, a Dockerfile a kész fájlokat a Spring Boot JAR-ba másolja. Az adatbázis változásait új SQL migrációban add meg az api/src/main/resources/db/migration alatt.
+```bash
+curl -fsSG "$BASE/addresses" \
+  -H "Authorization: Bearer $TOKEN" \
+  --data-urlencode 'q=Budapest' | jq
+unset TOKEN
+```
 
-### Automatikus REST-tesztek
+### Addresses
 
-A projekt gyökeréből JDK 21 és Maven 3.9 használatával:
+| Method | Path | Successful response |
+| --- | --- | --- |
+| GET | `/api/addresses` | `200` with an array, newest first. Optional `q` performs a case-insensitive substring search. |
+| GET | `/api/addresses/{id}` | `200` with one record |
+| POST | `/api/addresses` | `201` with the created record |
+| PUT | `/api/addresses/{id}` | `200` with the updated record |
+| DELETE | `/api/addresses/{id}` | `204` with no body |
 
-    mvn -f api/pom.xml test
+POST and PUT require all five fields. The server validates the format but does not verify that a physical address exists.
 
-A JUnit 5 tesztek @WebMvcTest és MockMvc segítségével a REST-vezérlőket és a Spring Security szűrőit vizsgálják. A három repository helyén Mockito tesztobjektumok működnek. Külön teszt ellenőrzi, hogy mindhárom repository Mockito mock. A tesztekhez nem kell adatbázis, Docker vagy .env fájl. A lekérdezések és a perzisztencia ellenőrzésére a külön indítható PostgreSQL-integrációs teszt szolgál. A jelentések az api/target/surefire-reports könyvtárban találhatók.
+| Field | Accepted value |
+| --- | --- |
+| `name` | Nonblank, up to 120 characters |
+| `zip` | Four-digit string beginning with 1–9 |
+| `city` | Nonblank, up to 100 characters |
+| `street` | Street, house number, and optional unit, up to 180 characters |
+| `kind` | Exactly `Állandó` (permanent) or `Ideiglenes` (temporary) |
 
-A tesztek a lakcímek létrehozását, listázását, keresését, módosítását, törlését, a mezők validációját, a hibakódokat, a szerepköröket, a fiókkezelést és a tokenek érvénytelenítését ellenőrzik. A Maven package és a forrásból végzett Docker-build is futtatja őket.
+### Authentication and accounts
 
-### PostgreSQL integrációs ellenőrzés
+Send `X-Client: lakcim` on all three authentication requests. Clients that need refresh or logout must retain the latest `refresh` cookie.
 
-Kizárólag helyi tesztpéldányon futtasd a python3 test.py parancsot. A teszt bekéri az admin jelszavát, ha nincs ADMIN_PASSWORD környezeti változó. Teszteli a jogosultságokat, tokenfrissítést és a REST műveleteket. A próbacímet törli, két letiltott tesztfiókot hagy maga után. Egyedi portnál a PORT környezeti változót a tesztnek is add át.
+| Method | Path | Behavior |
+| --- | --- | --- |
+| POST | `/api/auth/login` | Accepts `username` and `password`. Returns `username`, `role`, `token`, and `expires`, and sets an HttpOnly, SameSite=Strict cookie. |
+| POST | `/api/auth/refresh` | Rotates the cookie and access token. The previous pair becomes invalid. |
+| POST | `/api/auth/logout` | Revokes the session identified by the cookie and clears it. |
+| GET | `/api/users` | Lists usernames, roles, and enabled status. |
+| POST | `/api/users` | Creates an account with `username`, `password`, `role`, and boolean `enabled`. |
+| PUT | `/api/users/{name}` | Updates the named account and revokes its sessions. An empty password preserves the current password. |
 
-## Biztonsági határok
+Usernames accept 3–40 lowercase ASCII letters, digits, dots, underscores, or hyphens. The built-in admin account cannot be disabled or demoted.
 
-Spring Security, BCrypt (12), 5 perces JWT, 30 perces fix munkamenet. A felület memóriában tartja a JWT-t, így újratöltéskor ismét be kell jelentkezni. A frissítés igény szerint történik. Egy böngészőben egy aktív fiókot használj. Az aláírókulcs induláskor újragenerálódik. A szerver a frissítő tokeneknek csak a lenyomatát tárolja.
+Access JWTs last up to **5 minutes**. The session ends **30 minutes after login**, even after refresh. The `expires` field is the session deadline in Unix milliseconds. The React client keeps its token in memory, so reloading the page requires signing in again.
 
-A docker compose logs app parancs kimenetében az audit sorokban a vezérlőhöz eljutó kérések felhasználója, művelete, útvonalmintája, azonosítója és státusza szerepel. Ez nem manipulációbiztos napló. A biztonsági szűrőben elutasított kérések nem mind kerülnek bele.
+Common responses include `400` for invalid input, `401` for missing or expired credentials, `403` for insufficient permissions, `404` for a missing record, and `409` for a duplicate username.
 
-A csomag helyi HTTP-használatra készült, a webport csak localhoston elérhető. Minden bejelentkezett fiók az összes címet olvashatja. Hálózati vagy éles használat előtt állíts be HTTPS-t, Secure sütit, bejelentkezési próbálkozáskorlátozást, védett titok- és naplókezelést, mentéseket és adatmegőrzési szabályokat. A .env fájlt ne oszd meg.
+## Testing
+
+### REST tests without a database
+
+With JDK 21 and Maven 3.9 installed, run from the repository root:
+
+```bash
+mvn -f api/pom.xml test
+```
+
+[RestEndpointsTest.java](api/src/test/java/hu/lakcim/RestEndpointsTest.java) uses JUnit 5, `@WebMvcTest`, MockMvc, and Mockito. The tests exercise request validation, controller responses, security filters, role checks, and token rotation. All three repositories are mocked. No database, Docker daemon, or `.env` file is required.
+
+### PostgreSQL integration check
+
+Run [test.py](test.py) only against a disposable running instance. It uses Python 3's standard library and prompts for the admin password if `ADMIN_PASSWORD` is unset.
+
+```bash
+python3 test.py
+```
+
+The check writes real data. It removes its sample address and leaves two disabled test accounts. For a custom port, use `PORT=8090 python3 test.py`.
+
+## Project structure
+
+| Path | Responsibility |
+| --- | --- |
+| [web/](web/) | React 19 interface built with Vite |
+| [api/pom.xml](api/pom.xml) | Java 21 and Spring Boot 3.5 Maven build |
+| [api/src/main/java/hu/lakcim/](api/src/main/java/hu/lakcim/) | REST controllers, Spring Security, JPA entities, and repositories |
+| [Database migrations](api/src/main/resources/db/migration/) | Flyway schema history for PostgreSQL 17 |
+| [Dockerfile](Dockerfile) | Builds the UI, packages it into the Spring Boot JAR, and runs Java as a non-root user |
+| [compose.yaml](compose.yaml) | Application and PostgreSQL services, database health check, and persistent storage |
+
+Spring Data JPA uses Hibernate to access PostgreSQL. Flyway applies migrations on startup, then Hibernate validates the schema. Add a new versioned migration for schema changes and leave previously applied migrations intact.
+
+## Security and privacy
+
+The default configuration binds the application to loopback and keeps PostgreSQL inside the Compose network. Passwords are hashed with BCrypt. The application generates a new JWT signing key on startup, invalidating previously issued access tokens.
+
+Use fictional data for evaluation. Before handling personal records, review who may read all addresses, configure HTTPS and secure cookies, rate-limit login attempts, protect secrets and audit logs, and test backup restoration.
