@@ -1,6 +1,6 @@
-# Címtár · Hungarian address registry
+# Address Book
 
-Címtár is a small web application for managing Hungarian residential addresses. It pairs a Hungarian-language React interface with a JSON REST API. Each record links a name to one permanent or temporary address. The same name can appear in multiple records.
+Address Book is a small web application for managing residential addresses. It pairs a React interface with a JSON REST API. Each record links a name to one permanent or temporary address. The same name can appear in multiple records.
 
 Search by name or address, filter by address type, and browse results ten at a time. Administrators can also create accounts, change roles, reset passwords, and disable access.
 
@@ -38,6 +38,7 @@ Alternatively, create `.env` beside [compose.yaml](compose.yaml) with one `KEY=v
 | `ADMIN_PASSWORD` | Required by Compose. Sets the initial password for `admin` when the accounts table is empty. Use at least 12 characters and at most 72 UTF-8 bytes. |
 | `DB_PASSWORD` | PostgreSQL password. Set a unique value before first startup to avoid the built-in demo default. |
 | `PORT` | Optional host port. Defaults to `8080`. Set `PORT=8090` if 8080 is busy. |
+| `DB_NAME`, `DB_USER` | Both default to `addressbook`. For an existing volume, set these to the original database and role names before starting. |
 
 ### 3. Start the application
 
@@ -48,7 +49,7 @@ docker compose logs -f app
 
 Once the log shows `Started Application`, press Ctrl+C to leave the log viewer. Open [localhost:8080](http://localhost:8080) and sign in as **admin** with the `ADMIN_PASSWORD` from your local file. If you changed `PORT`, use that port in the URL.
 
-The registry starts empty. Select **Új lakcím** to add an address, **Mentés** to save, or **Felhasználók** to manage accounts.
+The registry starts empty. Select **Add address** to add an address, **Save** to save, or **Users** to manage accounts.
 
 ### Stop and restart
 
@@ -62,7 +63,11 @@ PostgreSQL stores records and accounts in a named volume. Keep the same Compose 
 > [!WARNING]
 > `docker compose down -v` deletes the database volume. Back up your data before removing volumes or applying migrations.
 
-Changing `.env` does not reset existing passwords. Change account passwords in **Felhasználók**. If you rotate the PostgreSQL password, update the database role and the Compose configuration together.
+Changing `.env` does not reset existing passwords. Change account passwords in **Users**. If you rotate the PostgreSQL password, update the database role and the Compose configuration together.
+
+### Upgrading from an earlier release
+
+Before starting with an existing volume, set `DB_NAME` and `DB_USER` to the values used when you created it. The V3 migration converts existing address types to English and widens postal codes. Update clients to use `X-Client: addressbook` and send `Permanent` or `Temporary` for `kind`. Rebuild both the web interface and the API together.
 
 ## Permissions
 
@@ -90,7 +95,7 @@ echo
 TOKEN=$(
   printf '%s' "$PASSWORD" |
     jq -Rs '{username:"admin", password:.}' |
-    curl -fsS "$BASE/auth/login" -H 'X-Client: lakcim' \
+    curl -fsS "$BASE/auth/login" -H 'X-Client: addressbook' \
       -H 'Content-Type: application/json' --data-binary @- |
     jq -er '.token'
 )
@@ -103,7 +108,7 @@ Create a sample address. A successful request returns `201 Created`, the saved r
 curl -i "$BASE/addresses" \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"name":"Minta Anna","zip":"1051","city":"Budapest","street":"Példa tér 2.","kind":"Állandó"}'
+  -d '{"name":"Alex Example","zip":"SW1A 1AA","city":"London","street":"2 Example Square","kind":"Permanent"}'
 ```
 
 Search for the new record.
@@ -111,7 +116,7 @@ Search for the new record.
 ```bash
 curl -fsSG "$BASE/addresses" \
   -H "Authorization: Bearer $TOKEN" \
-  --data-urlencode 'q=Budapest' | jq
+  --data-urlencode 'q=London' | jq
 unset TOKEN
 ```
 
@@ -130,14 +135,14 @@ POST and PUT require all five fields. The server validates the format but does n
 | Field | Accepted value |
 | --- | --- |
 | `name` | Nonblank, up to 120 characters |
-| `zip` | Four-digit string beginning with 1–9 |
+| `zip` | Postal code of 1–20 ASCII letters, digits, spaces or hyphens, beginning with a letter or digit. Leading zeros are preserved. |
 | `city` | Nonblank, up to 100 characters |
 | `street` | Street, house number, and optional unit, up to 180 characters |
-| `kind` | Exactly `Állandó` (permanent) or `Ideiglenes` (temporary) |
+| `kind` | `Permanent` or `Temporary`. Use these case-sensitive values for requests and responses. |
 
 ### Authentication and accounts
 
-Send `X-Client: lakcim` on all three authentication requests. Clients that need refresh or logout must retain the latest `refresh` cookie.
+Send `X-Client: addressbook` on all three authentication requests. Clients that need refresh or logout must retain the latest `refresh` cookie.
 
 | Method | Path | Behavior |
 | --- | --- | --- |
@@ -164,7 +169,7 @@ With JDK 21 and Maven 3.9 installed, run from the repository root:
 mvn -f api/pom.xml test
 ```
 
-[RestEndpointsTest.java](api/src/test/java/hu/lakcim/RestEndpointsTest.java) uses JUnit 5, `@WebMvcTest`, MockMvc, and Mockito. The tests exercise request validation, controller responses, security filters, role checks, and token rotation. All three repositories are mocked. No database, Docker daemon, or `.env` file is required.
+[RestEndpointsTest.java](api/src/test/java/com/addressbook/RestEndpointsTest.java) uses JUnit 5, `@WebMvcTest`, MockMvc, and Mockito. The tests exercise request validation, controller responses, security filters, role checks, and token rotation. All three repositories are mocked. No database, Docker daemon, or `.env` file is required.
 
 ### PostgreSQL integration check
 
@@ -182,7 +187,7 @@ The check writes real data. It removes its sample address and leaves two disable
 | --- | --- |
 | [web/](web/) | React 19 interface built with Vite |
 | [api/pom.xml](api/pom.xml) | Java 21 and Spring Boot 3.5 Maven build |
-| [api/src/main/java/hu/lakcim/](api/src/main/java/hu/lakcim/) | REST controllers, Spring Security, JPA entities, and repositories |
+| [api/src/main/java/com/addressbook/](api/src/main/java/com/addressbook/) | REST controllers, Spring Security, JPA entities, and repositories |
 | [Database migrations](api/src/main/resources/db/migration/) | Flyway schema history for PostgreSQL 17 |
 | [Dockerfile](Dockerfile) | Builds the UI, packages it into the Spring Boot JAR, and runs Java as a non-root user |
 | [compose.yaml](compose.yaml) | Application and PostgreSQL services, database health check, and persistent storage |

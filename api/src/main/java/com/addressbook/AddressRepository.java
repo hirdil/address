@@ -1,4 +1,4 @@
-package hu.lakcim;
+package com.addressbook;
 
 import java.util.List;
 import org.springframework.data.jpa.repository.*;

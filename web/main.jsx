@@ -4,15 +4,15 @@ import {MapPinHouse, Search, Plus, Pencil, Trash2, X, Building2, House, Trees, M
 import './style.css'
 
 const endpoint='/api/addresses'
-const kinds=['Állandó','Ideiglenes']
-const fields=[['name','Teljes név',120],['zip','Irányítószám',4],['city','Település',100],['street','Közterület, házszám, emelet, ajtó',180]]
+const kinds=['Permanent','Temporary']
+const fields=[['name','Full name',120],['zip','Postal code',20],['city','City or town',100],['street','Street, house number, floor and unit',180]]
 
 function Editor({item,close,refresh}){
   const dialog=useRef()
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
   const deleting=item.deleting
-  const title=deleting?'Lakcím törlése':item.id?'Lakcím szerkesztése':'Új lakcím'
+  const title=deleting?'Delete address':item.id?'Edit address':'Add address'
   useEffect(()=>{dialog.current.showModal()},[])
   async function submit(e){
     e.preventDefault()
@@ -24,24 +24,24 @@ function Editor({item,close,refresh}){
         headers:{'Content-Type':'application/json'},
         body:deleting?undefined:JSON.stringify(data)
       })
-      if(!response.ok) throw Error(response.status===400?'Ellenőrizd a mezőket.':response.status===404?'Ez a cím már nem létezik.':'')
+      if(!response.ok) throw Error(response.status===400?'Check the form fields.':response.status===404?'This address no longer exists.':'')
       refresh()
       close()
     }catch(err){
-      setError(err.name==='Error' && err.message || 'A művelet sikertelen. Próbáld újra.')
+      setError(err.name==='Error' && err.message || 'Something went wrong. Please try again.')
       setBusy(false)
     }
   }
   return <dialog ref={dialog} onCancel={e=>busy?e.preventDefault():close()} aria-label={title}>
     <form onSubmit={submit}>
-      <div className="row"><h2>{title}</h2><button disabled={busy} type="button" aria-label="Bezárás" onClick={close}><X/></button></div>
-      {deleting?<p>Végleg törlöd {item.name} következő címét?<br/>{item.zip} {item.city}, {item.street}</p>:
+      <div className="row"><h2>{title}</h2><button disabled={busy} type="button" aria-label="Close" onClick={close}><X/></button></div>
+      {deleting?<p>Permanently delete this address for {item.name}?<br/>{item.street}, {item.city} {item.zip}</p>:
         <div className="grid">{fields.map(([key,label,max])=><label key={key}>{label}
-          <input required name={key} maxLength={max} defaultValue={item[key]} pattern={key==='zip'?'[1-9][0-9]{3}':'.*\\S.*'} inputMode={key==='zip'?'numeric':'text'}/>
+          <input required name={key} maxLength={max} defaultValue={item[key]} pattern={key==='zip'?'[A-Za-z0-9][A-Za-z0-9 \\-]{0,19}':'.*\\S.*'}/>
         </label>)}
-        <label>Lakcím típusa<select name="kind" defaultValue={item.kind}>{kinds.map(k=><option key={k}>{k}</option>)}</select></label></div>}
+        <label>Address type<select name="kind" defaultValue={item.kind}>{kinds.map(k=><option key={k}>{k}</option>)}</select></label></div>}
       {error && <p role="alert">{error}</p>}
-      <footer><button disabled={busy} type="button" onClick={close}>Mégse</button><button disabled={busy} className={deleting?'danger':'primary'}>{deleting?'Törlés':'Mentés'}</button></footer>
+      <footer><button disabled={busy} type="button" onClick={close}>Cancel</button><button disabled={busy} className={deleting?'danger':'primary'}>{deleting?'Delete':'Save'}</button></footer>
     </form>
   </dialog>
 }
@@ -71,32 +71,32 @@ function App({user,logout}){
     [a.name,a.zip,a.city,a.street].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   const add=()=>setEditor({})
   return <>
-    <header><div className="wrap"><span className="logo"><MapPinHouse size={26}/></span>Címtár<nav><span>{user.username} · {user.role}</span>{admin&&<button onClick={()=>setAccounts(!accounts)}>{accounts?"Lakcímek":"Felhasználók"}</button>}<button onClick={logout}>Kilépés</button></nav></div></header>{accounts?<Users user={user} logout={logout}/>:
+    <header><div className="wrap"><span className="logo"><MapPinHouse size={26}/></span>Address Book<nav><span>{user.username} · {user.role}</span>{admin&&<button onClick={()=>setAccounts(!accounts)}>{accounts?"Addresses":"Users"}</button>}<button onClick={logout}>Sign out</button></nav></div></header>{accounts?<Users user={user} logout={logout}/>:
     <main className="wrap">
-      <div className="row heading"><h1>Lakcímek <small>{items.length}</small></h1>
-      {write&&<button className="primary" onClick={add}><Plus/>Új lakcím</button>}</div>
+      <div className="row heading"><h1>Addresses <small>{items.length}</small></h1>
+      {write&&<button className="primary" onClick={add}><Plus/>Add address</button>}</div>
       <section>
         <div className="tools">
-          <div className="search"><Search/><input type="search" aria-label="Keresés" placeholder="Keresés név vagy cím alapján…" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></div>
-          <select aria-label="Szűrés típus szerint" value={kind} onChange={e=>{setKind(e.target.value);setPage(0)}}><option value="">Minden típus</option>{kinds.map(k=><option key={k}>{k}</option>)}</select>
+          <div className="search"><Search/><input type="search" aria-label="Search" placeholder="Search by name or address…" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/></div>
+          <select aria-label="Filter by type" value={kind} onChange={e=>{setKind(e.target.value);setPage(0)}}><option value="">All types</option>{kinds.map(k=><option key={k}>{k}</option>)}</select>
         </div>
-        <div className="entry labels"><span>Név</span><span>Lakcím</span><span>Típus</span>{write&&<span>Műveletek</span>}</div>
-        {status!=='ready'?<div className="empty">{status==='loading'?'Betöltés…':<>Nem sikerült betölteni a címeket.<button onClick={refresh}>Újra</button></>}</div>:
+        <div className="entry labels"><span>Name</span><span>Address</span><span>Type</span>{write&&<span>Actions</span>}</div>
+        {status!=='ready'?<div className="empty">{status==='loading'?'Loading…':<>Could not load addresses.<button onClick={refresh}>Retry</button></>}</div>:
         !filtered.length?<div className="empty">
           <div className="art"><Trees size={42}/><House size={58}/><Building2 size={78}/><MapPin size={35}/></div>
-          <h2>{items.length?'Nincs találat':'Még nincs rögzített lakcím'}</h2>
-          <p>{items.length?'Próbálj más keresést vagy szűrőt.':'Az első lakcím hozzáadása után itt látod a bejegyzéseket.'}</p>
-          {(write||items.length>0)&&<button className="outline" onClick={items.length?reset:add}>{items.length?'Szűrők törlése':<><Plus/>Első lakcím hozzáadása</>}</button>}
+          <h2>{items.length?'No results':'No addresses yet'}</h2>
+          <p>{items.length?'Try a different search or filter.':'Saved addresses will appear here.'}</p>
+          {(write||items.length>0)&&<button className="outline" onClick={items.length?reset:add}>{items.length?'Clear filters':<><Plus/>Add your first address</>}</button>}
         </div>:<>
           {filtered.slice(page*10,page*10+10).map(a=><div className="entry" key={a.id}>
-            <strong>{a.name}</strong><span>{a.zip} {a.city}, {a.street}</span>
+            <strong>{a.name}</strong><span>{a.street}, {a.city} {a.zip}</span>
             <b className={a.kind===kinds[0]?'permanent':''}>{a.kind}</b>
-            <aside>{write&&<button aria-label={a.name+' szerkesztése'} onClick={()=>setEditor(a)}><Pencil/></button>}
-            {admin&&<button aria-label={a.name+' törlése'} onClick={()=>setEditor({...a,deleting:true})}><Trash2/></button>}</aside>
+            <aside>{write&&<button aria-label={'Edit address for '+a.name} onClick={()=>setEditor(a)}><Pencil/></button>}
+            {admin&&<button aria-label={'Delete address for '+a.name} onClick={()=>setEditor({...a,deleting:true})}><Trash2/></button>}</aside>
           </div>)}
           <footer>{page*10+1}–{Math.min(page*10+10,filtered.length)} / {filtered.length}
-          <button aria-label="Előző" disabled={!page} onClick={()=>setPage(page-1)}><ChevronLeft/></button>
-          <button aria-label="Következő" disabled={(page+1)*10>=filtered.length} onClick={()=>setPage(page+1)}><ChevronRight/></button></footer>
+          <button aria-label="Previous page" disabled={!page} onClick={()=>setPage(page-1)}><ChevronLeft/></button>
+          <button aria-label="Next page" disabled={(page+1)*10>=filtered.length} onClick={()=>setPage(page+1)}><ChevronRight/></button></footer>
         </>}
       </section>
     </main>}
@@ -106,7 +106,7 @@ function App({user,logout}){
 
 let session, renewing
 const auth=(path,data)=>fetch('/api/auth/'+path,{
-  method:'POST',headers:{'X-Client':'lakcim','Content-Type':'application/json'},
+  method:'POST',headers:{'X-Client':'addressbook','Content-Type':'application/json'},
   body:JSON.stringify(data)
 })
 
@@ -140,7 +140,7 @@ function Users({user,logout}){
       const response=await api('/api/users')
       if(!response.ok)throw Error()
       setList(await response.json())
-    }catch{setMessage('A lista nem tölthető be.')}
+    }catch{setMessage('Could not load users.')}
   }
   useEffect(()=>{load()},[])
   const locked=edit && [user.username,'admin'].includes(edit.username)
@@ -152,28 +152,28 @@ function Users({user,logout}){
     try{
       const response=await api('/api/users'+(edit?'/'+edit.username:''),{
         method:edit?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
-      if(!response.ok)return setMessage(response.status===409?'Foglalt felhasználónév.':'Ellenőrizd az adatokat és a jelszó hosszát.')
+      if(!response.ok)return setMessage(response.status===409?'Username already taken.':'Check the account details and password length.')
       if(edit?.username===user.username)return logout()
       e.target.reset()
       setEdit(null)
-      setMessage('Mentve.')
+      setMessage('Saved.')
       load()
-    }catch{setMessage('Sikertelen mentés.')}
+    }catch{setMessage('Could not save changes.')}
   }
   return <main className="wrap">
-    <h1 className="heading">Felhasználók</h1>
+    <h1 className="heading">Users</h1>
     <div className="management">
-      <section><h2>Fiókok</h2>{list.map(a=><button className="account" key={a.username} onClick={()=>{setEdit(a);setMessage('')}}>
-        <span>{a.username} · {a.role} {!a.enabled&&' · Letiltva'}</span><Pencil/></button>)}</section>
+      <section><h2>Accounts</h2>{list.map(a=><button className="account" key={a.username} onClick={()=>{setEdit(a);setMessage('')}}>
+        <span>{a.username} · {a.role} {!a.enabled&&' · Disabled'}</span><Pencil/></button>)}</section>
       <section><form key={edit?.username||'new'} onSubmit={save}>
-        <h2>{edit?'Fiók szerkesztése':'Új fiók'}</h2>
-        <label>Felhasználónév<input name="username" required pattern="[a-z0-9._\-]{3,40}" title="3–40 kisbetű, szám, pont, aláhúzás vagy kötőjel" defaultValue={edit?.username} disabled={!!edit}/></label>
-        <label>Jelszó {edit&&'(üresen változatlan)'}<input type="password" autoComplete="new-password" name="password" minLength={12} required={!edit}/></label>
-        <small>Legalább 12 karakter, legfeljebb 72 bájt</small>
-        <label>Szerepkör<select name="role" disabled={locked} defaultValue={edit?.role||'VIEWER'}>{['VIEWER','USER','ADMIN'].map(r=><option key={r}>{r}</option>)}</select></label>
-        <label><input type="checkbox" name="enabled" disabled={locked} defaultChecked={edit?.enabled??true}/> Aktív</label>
-        {edit&&<p>A mentés kijelentkezteti a felhasználót.</p>}
-        <footer>{edit&&<button type="button" onClick={()=>setEdit(null)}>Mégse</button>}<button className="primary">Mentés</button></footer>
+        <h2>{edit?'Edit account':'New account'}</h2>
+        <label>Username<input name="username" required pattern="[a-z0-9._\-]{3,40}" title="Use 3–40 lowercase letters, digits, dots, underscores or hyphens" defaultValue={edit?.username} disabled={!!edit}/></label>
+        <label>Password {edit&&'(leave blank to keep current password)'}<input type="password" autoComplete="new-password" name="password" minLength={12} required={!edit}/></label>
+        <small>At least 12 characters, up to 72 bytes</small>
+        <label>Role<select name="role" disabled={locked} defaultValue={edit?.role||'VIEWER'}>{['VIEWER','USER','ADMIN'].map(r=><option key={r}>{r}</option>)}</select></label>
+        <label><input type="checkbox" name="enabled" disabled={locked} defaultChecked={edit?.enabled??true}/> Enabled</label>
+        {edit&&<p>Saving changes signs this user out.</p>}
+        <footer>{edit&&<button type="button" onClick={()=>setEdit(null)}>Cancel</button>}<button className="primary">Save</button></footer>
       </form><div role="status">{message}</div></section>
     </div>
   </main>
@@ -190,12 +190,12 @@ function Root(){
     try{
       if(!(await auth('logout')).ok)throw Error()
       setMessage('')
-    }catch{setMessage('A szerver nem igazolta a kilépést. Zárd be a böngészőt.')}
+    }catch{setMessage('Sign-out could not be confirmed. Close your browser.')}
     finally{setBusy(false)}
   }
   useEffect(()=>{
     if(!user)return
-    function expire(){clear();setMessage('A munkamenet lejárt. Jelentkezz be újra.')}
+    function expire(){clear();setMessage('Your session expired. Sign in again.')}
     window.addEventListener('expired',expire)
     const timer=setTimeout(expire,Math.max(0,user.expires-Date.now()))
     return ()=>{clearTimeout(timer);window.removeEventListener('expired',expire)}
@@ -205,21 +205,21 @@ function Root(){
     setBusy(true)
     try{
       const response=await auth('login',Object.fromEntries(new FormData(e.target)))
-      if(!response.ok)return setMessage('Sikertelen bejelentkezés. Ellenőrizd az adatokat.')
+      if(!response.ok)return setMessage('Sign-in failed. Check your username and password.')
       session=await response.json()
       setUser(session)
       setMessage('')
-    }catch{setMessage('A szerver nem érhető el.')}
+    }catch{setMessage('Could not reach the server.')}
     finally{setBusy(false)}
   }
   return user?<App user={user} logout={logout}/>:<main className="login">
-    <section><span className="logo"><MapPinHouse/></span><h1>Címtár</h1>
-      <p>Jelentkezz be a lakcímek eléréséhez.</p>
+    <section><span className="logo"><MapPinHouse/></span><h1>Address Book</h1>
+      <p>Sign in to manage residential addresses.</p>
       <form onSubmit={login}>
-        <label>Felhasználónév<input autoComplete="username" required name="username"/></label>
-        <label>Jelszó<input autoComplete="current-password" type="password" required name="password"/></label>
+        <label>Username<input autoComplete="username" required name="username"/></label>
+        <label>Password<input autoComplete="current-password" type="password" required name="password"/></label>
         {message&&<p role="alert">{message}</p>}
-        <button disabled={busy} className="primary">Bejelentkezés</button>
+        <button disabled={busy} className="primary">Sign in</button>
       </form>
     </section>
   </main>

@@ -2,13 +2,13 @@ services:
   db:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: lakcim
-      POSTGRES_USER: lakcim
+      POSTGRES_DB: ${DB_NAME:-addressbook}
+      POSTGRES_USER: ${DB_USER:-addressbook}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-local-demo}
     volumes:
       - data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U lakcim -d lakcim"]
+      test: ["CMD", "pg_isready", "-U", "${DB_USER:-addressbook}", "-d", "${DB_NAME:-addressbook}"]
       interval: 3s
       timeout: 3s
       retries: 20
@@ -17,9 +17,9 @@ services:
     ports:
       - "127.0.0.1:${PORT:-8080}:8080"
     environment:
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Állítsd be az ADMIN_PASSWORD változót a .env fájlban}
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/lakcim
-      SPRING_DATASOURCE_USERNAME: lakcim
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in the .env file}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${DB_NAME:-addressbook}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-addressbook}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-local-demo}
     depends_on:
       db:

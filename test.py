@@ -8,7 +8,7 @@ with urlopen(base, timeout=5) as response:
     assert b'id="root"' in response.read()
 
 def call(method, path, data=None, token='', cookie='', expected=200):
-    headers={'Content-Type':'application/json','X-Client':'lakcim'}
+    headers={'Content-Type':'application/json','X-Client':'addressbook'}
     if token: headers['Authorization']='Bearer '+token
     if cookie: headers['Cookie']=cookie
     req=Request(base+'/api/'+path,json.dumps(data).encode() if data else None,headers,method=method)
@@ -32,8 +32,8 @@ new,cookie=call('POST','auth/refresh',cookie=first)
 call('POST','auth/refresh',cookie=first,expected=401)
 call('GET','addresses',token=admin,expected=401)
 admin=new['token']
-item=dict(name='Teszt Anna',zip='1111',city='Budapest',street='Minta utca 1.',kind='Állandó')
-call('POST','addresses',dict(item,zip='xyz'),admin,expected=400)
+item=dict(name='Test User',zip='02108',city='Boston',street='1 Sample Street',kind='Permanent')
+call('POST','addresses',dict(item,zip='!!!'),admin,expected=400)
 accounts=[]
 path=None
 try:
@@ -50,10 +50,10 @@ try:
     call('POST','addresses',item,viewer,expected=403)
     created,_=call('POST','addresses',item,user,expected=201)
     path='addresses/'+str(created['id'])
-    assert created in call('GET','addresses?q=teszt',token=viewer)[0]
+    assert created in call('GET','addresses?q=test',token=viewer)[0]
     call('PUT',path,item,viewer,expected=403)
-    call('PUT',path,dict(item,kind='Ideiglenes'),user)
-    assert call('GET',path,token=viewer)[0]['kind']=='Ideiglenes'
+    call('PUT',path,dict(item,kind='Temporary'),user)
+    assert call('GET',path,token=viewer)[0]['kind']=='Temporary'
     for token in [viewer,user]:
         call('DELETE',path,token=token,expected=403)
 finally:

@@ -1,4 +1,4 @@
-package hu.lakcim;
+package com.addressbook;
 
 import java.util.*;
 import jakarta.persistence.LockModeType;

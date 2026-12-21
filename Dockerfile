@@ -12,7 +12,7 @@ COPY --from=web /web/dist src/main/resources/static
 RUN mvn -B package
 
 FROM eclipse-temurin:21-jre
-COPY --chmod=644 --from=api /api/target/lakcim-*.jar /app.jar
+COPY --chmod=644 --from=api /api/target/addressbook-*.jar /app.jar
 USER 10001
 EXPOSE 8080
 ENTRYPOINT ["java","-jar","/app.jar"]

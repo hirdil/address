@@ -1,4 +1,4 @@
-package hu.lakcim;
+package com.addressbook;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -22,10 +22,10 @@ record Address(long id, String name, String zip, String city, String street, Str
 
 record Input(
     @NotBlank @Size(max=120) String name,
-    @NotNull @Pattern(regexp="[1-9][0-9]{3}") String zip,
+    @NotBlank @Pattern(regexp="[A-Za-z0-9][A-Za-z0-9 -]{0,19}") String zip,
     @NotBlank @Size(max=100) String city,
     @NotBlank @Size(max=180) String street,
-    @NotNull @Pattern(regexp="Állandó|Ideiglenes") String kind
+    @NotNull @Pattern(regexp="Permanent|Temporary") String kind
 ) {}
 
 @RestController

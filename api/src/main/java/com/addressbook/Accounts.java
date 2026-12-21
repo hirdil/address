@@ -1,4 +1,4 @@
-package hu.lakcim;
+package com.addressbook;
 
 import java.security.*;
 import java.time.*;
@@ -108,7 +108,7 @@ class Accounts {
     }
 
     // Browsers must send a non-simple header. Cross-origin preflight is not enabled.
-    @PostMapping(value="/auth/login",headers="X-Client=lakcim")
+    @PostMapping(value="/auth/login",headers="X-Client=addressbook")
     Token login(@Valid @RequestBody Login input,HttpServletRequest req,HttpServletResponse res,
                 @CookieValue(name="refresh",defaultValue="") String old) {
         req.setAttribute("actor",input.username());
@@ -121,7 +121,7 @@ class Accounts {
         return issue(account.get(),Instant.now().plusSeconds(1800),req,res);
     }
 
-    @PostMapping(value="/auth/refresh",headers="X-Client=lakcim")
+    @PostMapping(value="/auth/refresh",headers="X-Client=addressbook")
     Token refresh(@CookieValue(name="refresh",defaultValue="") String secret,HttpServletRequest req,HttpServletResponse res) {
         var session=sessions.findByDigest(digest(secret))
             .filter(s->s.expires.isAfter(Instant.now().plusSeconds(1)))
@@ -133,7 +133,7 @@ class Accounts {
         return issue(account,session.expires,req,res);
     }
 
-    @PostMapping(value="/auth/logout",headers="X-Client=lakcim")
+    @PostMapping(value="/auth/logout",headers="X-Client=addressbook")
     void logout(@CookieValue(name="refresh",defaultValue="") String secret,HttpServletRequest req,HttpServletResponse res) {
         String key=digest(secret);
         sessions.findByDigest(key).ifPresent(s->req.setAttribute("actor",s.account.getUsername()));

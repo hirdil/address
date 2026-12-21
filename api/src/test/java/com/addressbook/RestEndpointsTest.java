@@ -1,4 +1,4 @@
-package hu.lakcim;
+package com.addressbook;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.Cookie;
@@ -29,14 +29,14 @@ class RestEndpointsTest {
     static final String ADDRESSES="/api/addresses", USERS="/api/users", AUTH="/api/auth/";
     static final String PASSWORD="only-test-password";
     static final String ADDRESS="""
-        {"name":"Minta Ági","zip":"1051","city":"Budapest","street":"Példa tér 2.","kind":"Állandó"}
+        {"name":"Alex Example","zip":"SW1A 1AA","city":"London","street":"2 Example Square","kind":"Permanent"}
         """;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     String admin, user, viewer;
 
     MockHttpServletResponse login(String name) throws Exception {
-        return mvc.perform(post(AUTH+"login").header("X-Client","lakcim").contentType("application/json")
+        return mvc.perform(post(AUTH+"login").header("X-Client","addressbook").contentType("application/json")
                 .content(json.writeValueAsString(Map.of("username",name,"password",PASSWORD))))
             .andExpect(status().isOk()).andExpect(jsonPath("$.username").value(name))
             .andExpect(jsonPath("$.token").isNotEmpty()).andExpect(cookie().httpOnly("refresh",true))
@@ -107,6 +107,20 @@ class RestEndpointsTest {
         viewer=create("reader","VIEWER");
     }
 
+
+    @ParameterizedTest
+    @ValueSource(strings={"02108","SW1A 1AA","K1A 0B1","12345-6789"})
+    void acceptsPostalCodes(String postalCode) throws Exception {
+        when(addresses.save(any(AddressEntity.class))).thenAnswer(i->{
+            AddressEntity entity=i.getArgument(0);
+            entity.id=42L;
+            return entity;
+        });
+        mvc.perform(post(ADDRESSES).header("Authorization",user).contentType("application/json")
+            .content(ADDRESS.replace("SW1A 1AA",postalCode)))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.zip").value(postalCode));
+    }
+
     @Test void addressLifecycle() throws Exception {
         when(addresses.save(any(AddressEntity.class))).thenAnswer(i->{
             AddressEntity entity=i.getArgument(0);
@@ -116,22 +130,22 @@ class RestEndpointsTest {
         var result=mvc.perform(post(ADDRESSES).header("Authorization",user)
             .contentType("application/json").content(ADDRESS))
             .andExpect(status().isCreated()).andExpect(jsonPath("$.id").isNumber())
-            .andExpect(jsonPath("$.name").value("Minta Ági")).andReturn().getResponse();
+            .andExpect(jsonPath("$.name").value("Alex Example")).andReturn().getResponse();
         String path=ADDRESSES+"/"+json.readTree(result.getContentAsByteArray()).get("id");
         assertEquals(path,result.getHeader("Location"));
         var saved=org.mockito.ArgumentCaptor.forClass(AddressEntity.class);
         verify(addresses).save(saved.capture());
         var entity=saved.getValue();
         when(addresses.findById(42L)).thenReturn(Optional.of(entity));
-        when(addresses.search("BUDAPEST")).thenReturn(List.of(entity));
-        mvc.perform(get(ADDRESSES).param("q","BUDAPEST").header("Authorization",viewer))
-            .andExpect(status().isOk()).andExpect(jsonPath("$[0].zip").value("1051"));
+        when(addresses.search("LONDON")).thenReturn(List.of(entity));
+        mvc.perform(get(ADDRESSES).param("q","LONDON").header("Authorization",viewer))
+            .andExpect(status().isOk()).andExpect(jsonPath("$[0].zip").value("SW1A 1AA"));
         mvc.perform(get(ADDRESSES).param("q","%").header("Authorization",viewer))
             .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
         mvc.perform(put(path).header("Authorization",user).contentType("application/json")
-            .content(ADDRESS.replace("Állandó","Ideiglenes"))).andExpect(status().isOk());
+            .content(ADDRESS.replace("Permanent","Temporary"))).andExpect(status().isOk());
         mvc.perform(get(path).header("Authorization",viewer)).andExpect(status().isOk())
-            .andExpect(jsonPath("$.kind").value("Ideiglenes"));
+            .andExpect(jsonPath("$.kind").value("Temporary"));
         mvc.perform(delete(path).header("Authorization",admin)).andExpect(status().isNoContent());
         verify(addresses).delete(entity);
         when(addresses.findById(42L)).thenReturn(Optional.empty());
@@ -142,9 +156,9 @@ class RestEndpointsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings={"1051","Minta Ági","Budapest","Példa tér 2.","Állandó"})
+    @ValueSource(strings={"SW1A 1AA","Alex Example","London","2 Example Square","Permanent"})
     void invalidAddress(String field) throws Exception {
-        String body=ADDRESS.replace(field,field.equals("1051")?"0123":" ");
+        String body=ADDRESS.replace(field,field.equals("SW1A 1AA")?"!!!":" ");
         mvc.perform(post(ADDRESSES).header("Authorization",user).contentType("application/json")
             .content(body)).andExpect(status().isBadRequest());
         mvc.perform(put(ADDRESSES+"/1").header("Authorization",user).contentType("application/json")
@@ -180,19 +194,19 @@ class RestEndpointsTest {
     @Test void refreshRotatesAndLogoutRevokes() throws Exception {
         var login=login("reader");
         Cookie first=login.getCookie("refresh");
-        var next=mvc.perform(post(AUTH+"refresh").header("X-Client","lakcim").cookie(first))
+        var next=mvc.perform(post(AUTH+"refresh").header("X-Client","addressbook").cookie(first))
             .andExpect(status().isOk()).andReturn().getResponse();
-        mvc.perform(post(AUTH+"refresh").header("X-Client","lakcim").cookie(first))
+        mvc.perform(post(AUTH+"refresh").header("X-Client","addressbook").cookie(first))
             .andExpect(status().isUnauthorized());
         mvc.perform(get(ADDRESSES).header("Authorization",bearer(login))).andExpect(status().isUnauthorized());
         mvc.perform(get(ADDRESSES).header("Authorization",bearer(next))).andExpect(status().isOk());
-        mvc.perform(post(AUTH+"logout").header("X-Client","lakcim").cookie(next.getCookie("refresh")))
+        mvc.perform(post(AUTH+"logout").header("X-Client","addressbook").cookie(next.getCookie("refresh")))
             .andExpect(status().isOk()).andExpect(cookie().maxAge("refresh",0));
         mvc.perform(get(ADDRESSES).header("Authorization",bearer(next))).andExpect(status().isUnauthorized());
     }
 
     @Test void incorrectPassword() throws Exception {
-        mvc.perform(post(AUTH+"login").header("X-Client","lakcim").contentType("application/json")
+        mvc.perform(post(AUTH+"login").header("X-Client","addressbook").contentType("application/json")
             .content("{\"username\":\"admin\",\"password\":\"wrong-password\"}"))
             .andExpect(status().isUnauthorized()).andExpect(cookie().doesNotExist("refresh"));
     }

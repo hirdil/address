@@ -5,8 +5,8 @@
     <artifactId>spring-boot-starter-parent</artifactId>
     <version>3.5.7</version>
   </parent>
-  <groupId>hu.lakcim</groupId>
-  <artifactId>lakcim</artifactId>
+  <groupId>com.addressbook</groupId>
+  <artifactId>addressbook</artifactId>
   <version>1.0.0</version>
   <properties><java.version>21</java.version></properties>
   <dependencies>
